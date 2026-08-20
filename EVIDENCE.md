@@ -4,8 +4,8 @@ Recorded on 2026-08-20 and 2026-08-21. Secrets, tokens, credentials, cookies, re
 
 ## Public clean-room run
 
-- Run: https://github.com/Azamarusuisan/cloudflare-os-builder/actions/runs/32374846502
-- Builder commit: `3c56cc01e77b9bff5094abd323e7ce9d6508a054`
+- Run: https://github.com/Azamarusuisan/cloudflare-os-builder/actions/runs/32404119106
+- Builder commit: `563fde071fffcb6b71b54ddea9184e7f9d347c4c`
 - Upstream commit: `dd2b015071fe21de49fe2a68b57ef966dde15877`
 
 ```json
