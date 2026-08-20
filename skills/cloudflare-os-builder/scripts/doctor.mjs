@@ -12,6 +12,20 @@ import net from "node:net";
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "../../..");
 const MIN_NODE = [22, 19, 0];
+const LOCK_PATH = path.join(REPO_ROOT, "cloudflare-os.lock.json");
+
+function loadLock() {
+  const lock = JSON.parse(readFileSync(LOCK_PATH, "utf8"));
+  if (lock.repository !== "https://github.com/cloudflare/cloudflare-os.git") {
+    throw new Error("cloudflare-os.lock.json must reference the official Cloudflare OS repository.");
+  }
+  if (!/^[0-9a-f]{40}$/.test(lock.commit ?? "")) {
+    throw new Error("cloudflare-os.lock.json must contain a full 40-character commit SHA.");
+  }
+  return lock;
+}
+
+const UPSTREAM = loadLock();
 
 function parseArgs(argv) {
   const options = { json: false, port: null, project: null, selfTest: false, start: false };
@@ -50,6 +64,11 @@ function commandVersion(command) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
+function gitValue(project, args) {
+  const result = spawnSync("git", ["-C", project, ...args], { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
 function resolveProject(explicitPath) {
   if (explicitPath) return path.resolve(explicitPath);
   const candidates = [
@@ -78,7 +97,13 @@ function inspectProject(project) {
       missing.push("valid cloudflare-os package.json");
     }
   }
-  return { ok: missing.length === 0, missing, packageManager };
+  return {
+    ok: missing.length === 0,
+    missing,
+    packageManager,
+    gitCommit: gitValue(project, ["rev-parse", "HEAD"]),
+    gitRemote: gitValue(project, ["config", "--get", "remote.origin.url"]),
+  };
 }
 
 function portAvailable(port) {
@@ -109,17 +134,29 @@ async function diagnose(project) {
   const npxVersion = commandVersion("npx");
   const source = inspectProject(project);
   const localPort = await inspectLocalPort(8787);
+  const pinnedCommit = source.gitCommit === UPSTREAM.commit;
+  const officialRemote = source.gitRemote === UPSTREAM.repository;
   const checks = [
     { id: "node", ok: atLeast(versionTuple(nodeVersion), MIN_NODE), value: nodeVersion, fix: "Install Node.js 22.19 or newer." },
     { id: "git", ok: Boolean(gitVersion), value: gitVersion, fix: "Install Git." },
     { id: "npx", ok: Boolean(npxVersion), value: npxVersion, fix: "Install npm/npx for the current Node.js installation." },
     { id: "cloudflare-os", ok: source.ok, value: project, fix: `Clone https://github.com/cloudflare/cloudflare-os.git into ${project}.` },
+    { id: "cloudflare-os-remote", ok: source.ok && officialRemote, value: source.gitRemote ?? "missing", fix: `Use the official upstream ${UPSTREAM.repository}.` },
+    { id: "cloudflare-os-commit", ok: source.ok && pinnedCommit, value: source.gitCommit ?? "missing", fix: `Use the pinned commit ${UPSTREAM.commit}.` },
     { id: "port-8787", ok: localPort.available || localPort.cloudflareOs, value: localPort.value, fix: "Stop the process using port 8787 or start Cloudflare OS on another port." },
   ];
   return {
     status: checks.every(check => check.ok) ? "ready" : "needs_setup",
     platform: { os: process.platform, arch: process.arch },
-    project: { path: project, packageManager: source.packageManager, dependenciesInstalled: existsSync(path.join(project, "node_modules")) },
+    project: {
+      path: project,
+      packageManager: source.packageManager,
+      dependenciesInstalled: existsSync(path.join(project, "node_modules")),
+      expectedRepository: UPSTREAM.repository,
+      actualRepository: source.gitRemote,
+      expectedCommit: UPSTREAM.commit,
+      actualCommit: source.gitCommit,
+    },
     checks,
     next: checks.filter(check => !check.ok).map(check => check.fix),
   };
@@ -147,11 +184,19 @@ async function startLocal(project, preferredPort) {
     if (existsSync(project)) throw new Error(`${project} exists but is not a valid Cloudflare OS checkout: ${source.missing.join(", ")}`);
     if (!commandVersion("git")) throw new Error("Git is required to clone Cloudflare OS.");
     mkdirSync(path.dirname(project), { recursive: true });
-    const clone = spawnSync("git", ["clone", "https://github.com/cloudflare/cloudflare-os.git", project], { stdio: "inherit" });
+    const clone = spawnSync("git", ["clone", "--no-checkout", UPSTREAM.repository, project], { stdio: "inherit" });
     if (clone.status !== 0) throw new Error("Cloudflare OS clone failed.");
+    const checkout = spawnSync("git", ["-C", project, "checkout", "--detach", UPSTREAM.commit], { stdio: "inherit" });
+    if (checkout.status !== 0) throw new Error(`Cloudflare OS checkout failed for pinned commit ${UPSTREAM.commit}.`);
     source = inspectProject(project);
   }
   if (!source.ok) throw new Error(`Invalid Cloudflare OS checkout: ${source.missing.join(", ")}`);
+  if (source.gitRemote !== UPSTREAM.repository) {
+    throw new Error(`Cloudflare OS remote mismatch: expected ${UPSTREAM.repository}, found ${source.gitRemote ?? "missing"}.`);
+  }
+  if (source.gitCommit !== UPSTREAM.commit) {
+    throw new Error(`Cloudflare OS commit mismatch: expected ${UPSTREAM.commit}, found ${source.gitCommit ?? "missing"}. Existing checkouts are not changed automatically.`);
+  }
   if (!commandVersion("npx")) throw new Error("npm/npx is required to launch the pinned pnpm version.");
 
   const match = source.packageManager?.match(/^pnpm@(\d+\.\d+\.\d+)/);
@@ -198,6 +243,8 @@ async function selfTest() {
   assert.equal(atLeast([22, 18, 9], MIN_NODE), false);
   assert.deepEqual(parseArgs(["--json", "--project", "demo"]), { json: true, port: null, project: "demo", selfTest: false, start: false });
   assert.equal(parseArgs(["--start", "--port", "8788"]).port, 8788);
+  assert.equal(UPSTREAM.repository, "https://github.com/cloudflare/cloudflare-os.git");
+  assert.match(UPSTREAM.commit, /^[0-9a-f]{40}$/);
 
   const fixture = mkdtempSync(path.join(tmpdir(), "cloudflare-os-doctor-"));
   try {

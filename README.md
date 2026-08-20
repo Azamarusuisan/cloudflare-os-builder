@@ -22,6 +22,8 @@ cd cloudflare-os-builder
 
 Secret、パスワード、OAuth token、Webhook URLはチャットへ貼らないでください。必要になった時点で、エージェントが安全な入力画面を1段階ずつ案内します。
 
+公式Cloudflare OSは[`cloudflare-os.lock.json`](cloudflare-os.lock.json)に記録したcommitへ固定し、起動前にremote URLと実checkoutを照合します。既存checkoutが異なる場合は勝手に切り替えず停止します。
+
 ## 現在の検証状況
 
 - macOS arm64: 公式Cloudflare OSのbuild、起動、停止、再起動、HTTP応答を確認済み
@@ -30,3 +32,7 @@ Secret、パスワード、OAuth token、Webhook URLはチャットへ貼らな�
 - Claude Code、Windows、Linux x64、画面操作、本番デプロイ: release前検証が残っています
 
 対応状況と既知の制約は[validation.md](skills/cloudflare-os-builder/references/validation.md)を参照してください。
+
+## ライセンス
+
+[MIT License](LICENSE)

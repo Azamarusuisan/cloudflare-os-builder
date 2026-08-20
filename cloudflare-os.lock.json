@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/cloudflare/cloudflare-os.git",
+  "commit": "dd2b015071fe21de49fe2a68b57ef966dde15877",
+  "verified_at": "2026-08-20",
+  "verified_platforms": [
+    "darwin-arm64",
+    "linux-arm64"
+  ]
+}

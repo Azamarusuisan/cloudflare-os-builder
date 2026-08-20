@@ -12,8 +12,10 @@ const REPO_ROOT = path.resolve(SKILL_DIR, "../..");
 const required = [
   "AGENTS.md",
   "CLAUDE.md",
+  "LICENSE",
   ".claude-plugin/plugin.json",
   ".claude-plugin/marketplace.json",
+  "cloudflare-os.lock.json",
   "skills/cloudflare-os-builder/SKILL.md",
   "skills/cloudflare-os-builder/agents/openai.yaml",
   "skills/cloudflare-os-builder/assets/PROJECT.md",
@@ -36,9 +38,14 @@ for (const match of skill.matchAll(/\]\(([^)]+)\)/g)) {
 
 const plugin = JSON.parse(readFileSync(path.join(REPO_ROOT, ".claude-plugin/plugin.json"), "utf8"));
 const marketplace = JSON.parse(readFileSync(path.join(REPO_ROOT, ".claude-plugin/marketplace.json"), "utf8"));
+const upstream = JSON.parse(readFileSync(path.join(REPO_ROOT, "cloudflare-os.lock.json"), "utf8"));
 assert.equal(plugin.name, "cloudflare-os-builder");
 assert.match(plugin.version, /^\d+\.\d+\.\d+$/);
 assert.ok(marketplace.plugins?.some(entry => entry.name === plugin.name && entry.source === "./"));
+assert.equal(upstream.repository, "https://github.com/cloudflare/cloudflare-os.git");
+assert.match(upstream.commit ?? "", /^[0-9a-f]{40}$/);
+assert.match(upstream.verified_at ?? "", /^\d{4}-\d{2}-\d{2}$/);
+assert.ok(Array.isArray(upstream.verified_platforms) && upstream.verified_platforms.length > 0);
 
 assert.match(readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8"), /skills\/cloudflare-os-builder\/SKILL\.md/);
 assert.match(readFileSync(path.join(REPO_ROOT, "CLAUDE.md"), "utf8"), /AGENTS\.md/);

@@ -1,0 +1,121 @@
+name: Cloudflare OS clean-room
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - release/readiness
+
+permissions:
+  contents: read
+
+jobs:
+  local-workshop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-latest
+          - name: Windows x64
+            os: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+
+      - name: Record environment
+        shell: bash
+        run: |
+          node -e 'console.log(JSON.stringify({platform: process.platform, arch: process.arch, node: process.version}))'
+
+      - name: Validate Skill distribution
+        run: node skills/cloudflare-os-builder/scripts/validate.mjs
+
+      - name: Start and verify Cloudflare OS on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="$RUNNER_TEMP/Cloudflare OS"
+          log="$RUNNER_TEMP/cloudflare-os-linux-x64.log"
+          evidence="$RUNNER_TEMP/clean-room-linux-x64.json"
+          node skills/cloudflare-os-builder/scripts/doctor.mjs --start --project "$project" >"$log" 2>&1 &
+          pid=$!
+          cleanup() {
+            kill -INT "$pid" 2>/dev/null || true
+            pkill -TERM -P "$pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in {1..180}; do
+            if body=$(curl -fsS --max-time 5 http://127.0.0.1:8787/ 2>/dev/null); then
+              if grep -q '<title>Cloudflare OS</title>' <<<"$body"; then
+                printf '{"status":"pass","platform":"linux","arch":"x64","http":200,"title":"Cloudflare OS"}\n' >"$evidence"
+                exit 0
+              fi
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat "$log"
+              exit 1
+            fi
+            sleep 10
+          done
+          cat "$log"
+          exit 1
+
+      - name: Start and verify Cloudflare OS on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $project = Join-Path $env:RUNNER_TEMP 'Cloudflare OS'
+          $stdout = Join-Path $env:RUNNER_TEMP 'cloudflare-os-windows-x64.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'cloudflare-os-windows-x64.error.log'
+          $evidence = Join-Path $env:RUNNER_TEMP 'clean-room-windows-x64.json'
+          $script = 'skills/cloudflare-os-builder/scripts/doctor.mjs'
+          $arguments = @($script, '--start', '--project', "`"$project`"")
+          $process = Start-Process -FilePath node -ArgumentList $arguments -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            for ($attempt = 1; $attempt -le 180; $attempt++) {
+              try {
+                $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/' -TimeoutSec 5 -UseBasicParsing
+                if ($response.StatusCode -eq 200 -and $response.Content -match '<title>Cloudflare OS</title>') {
+                  @{ status = 'pass'; platform = 'win32'; arch = 'x64'; http = 200; title = 'Cloudflare OS' } |
+                    ConvertTo-Json -Compress | Set-Content -Encoding utf8 $evidence
+                  exit 0
+                }
+              } catch {
+                # The server is still starting.
+              }
+              if ($process.HasExited) {
+                Get-Content $stdout -ErrorAction SilentlyContinue
+                Get-Content $stderr -ErrorAction SilentlyContinue
+                exit 1
+              }
+              Start-Sleep -Seconds 10
+            }
+            Get-Content $stdout -ErrorAction SilentlyContinue
+            Get-Content $stderr -ErrorAction SilentlyContinue
+            exit 1
+          } finally {
+            if (-not $process.HasExited) {
+              taskkill /PID $process.Id /T /F | Out-Null
+            }
+          }
+
+      - name: Upload clean-room evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-room-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/cloudflare-os-*.log
+            ${{ runner.temp }}/cloudflare-os-*.error.log
+            ${{ runner.temp }}/clean-room-*.json
+          if-no-files-found: warn
+          retention-days: 30
