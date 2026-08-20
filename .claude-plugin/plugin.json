@@ -1,0 +1,5 @@
+{
+  "name": "cloudflare-os-builder",
+  "version": "0.1.0",
+  "description": "Cloudflare OS業務自動化をヒアリングから設計・構築するスキルPlugin"
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cloudflare OS Builder"
+  short_description: "ヒアリングからCloudflare OS業務自動化を設計・構築"
+  default_prompt: "Use $cloudflare-os-builder to ヒアリングからCloudflare OSの業務自動化を設計・構築してください。"

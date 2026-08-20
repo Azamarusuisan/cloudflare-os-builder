@@ -1,0 +1,14 @@
+{
+  "name": "cloudflare-os-builder",
+  "description": "Cloudflare OSの業務ヒアリング、構成選定、Gadget開発、外部連携を支援するスキル",
+  "owner": {
+    "name": "Cloudflare OS Builder"
+  },
+  "plugins": [
+    {
+      "name": "cloudflare-os-builder",
+      "source": "./",
+      "description": "Cloudflare OS業務自動化をヒアリングから設計・構築するスキル"
+    }
+  ]
+}
