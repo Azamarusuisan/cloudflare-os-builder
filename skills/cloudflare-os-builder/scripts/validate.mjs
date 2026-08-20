@@ -25,7 +25,7 @@ for (const relative of required) assert.ok(existsSync(path.join(REPO_ROOT, relat
 
 const skillPath = path.join(SKILL_DIR, "SKILL.md");
 const skill = readFileSync(skillPath, "utf8");
-const frontmatter = skill.match(/^---\n([\s\S]+?)\n---\n/);
+const frontmatter = skill.match(/^---\r?\n([\s\S]+?)\r?\n---\r?\n/);
 assert.ok(frontmatter, "SKILL.md needs YAML frontmatter");
 assert.match(frontmatter[1], /^name:\s*cloudflare-os-builder\s*$/m);
 assert.match(frontmatter[1], /^description:\s*\S.+$/m);
