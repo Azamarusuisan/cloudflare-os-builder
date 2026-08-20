@@ -7,7 +7,7 @@ Cloudflare OSを触ったことがない人でも、CodexまたはClaude Codeへ
 1. repositoryをcloneする。
 
 ```bash
-git clone https://github.com/Azamarusuisan/cloudflare-os-builder.git
+git clone --branch release/readiness https://github.com/Azamarusuisan/cloudflare-os-builder.git
 cd cloudflare-os-builder
 ```
 
@@ -28,10 +28,15 @@ Secret、パスワード、OAuth token、Webhook URLはチャットへ貼らな�
 
 - macOS arm64: 公式Cloudflare OSのbuild、起動、停止、再起動、HTTP応答を確認済み
 - Linux arm64隔離環境: 診断、公式repo clone、依存導入、build、local HTTP応答を確認済み
+- Linux x64 GitHub Actions: 公式repo clone、build、起動、HTTP 200、HTML titleを確認済み
+- Windows x64 GitHub Actions: 公式repo clone、build、起動、HTTP 200、HTML titleを確認済み（終了時の正常shutdownは未確認）
 - Codex: 状態のない配布コピーからroot入口とSkillの自動読込を確認済み
-- Claude Code、Windows、Linux x64、画面操作、本番デプロイ: release前検証が残っています
+- Claude Code、M4 24GB実機、完全なcustom Gadget、OAuth／Scheduler、本番デプロイ: release前検証が残っています
+
+現時点は`release/readiness`開発版です。すべてのrelease gateが通るまで正式な`v1.0.0` tagは作成しません。
 
 対応状況と既知の制約は[validation.md](skills/cloudflare-os-builder/references/validation.md)を参照してください。
+公開CIと実測値は[EVIDENCE.md](EVIDENCE.md)にまとめています。
 
 ## ライセンス
 
